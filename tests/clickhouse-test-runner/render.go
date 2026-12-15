@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/3commas-io/go-decimal"
 	"github.com/google/uuid"
 	"github.com/paulmach/orb"
-	"github.com/shopspring/decimal"
 
 	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
 )

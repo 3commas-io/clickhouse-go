@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

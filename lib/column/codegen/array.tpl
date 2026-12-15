@@ -10,7 +10,7 @@ import (
 	"github.com/ClickHouse/ch-go/proto"
 	"github.com/google/uuid"
 	"github.com/paulmach/orb"
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"math/big"
 	"net"
 	"net/netip"

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -40,7 +40,7 @@ func TestDecimalOverflow(t *testing.T) {
 				if err := conn.Exec(ctx, "DROP TABLE IF EXISTS test_issue_1849_decimal128"); err != nil {
 					return err
 				}
-				return conn.Exec(ctx, "CREATE TABLE test_issue_1849_decimal128 (value Decimal(38, 0)) Engine MergeTree() ORDER BY tuple()")
+				return conn.Exec(ctx, "CREATE TABLE test_issue_1849_decimal128 (value Decimal(38, 20)) Engine MergeTree() ORDER BY tuple()")
 			})
 		})
 		t.Run("std/"+protocol.String(), func(t *testing.T) {
@@ -52,7 +52,7 @@ func TestDecimalOverflow(t *testing.T) {
 				if _, err := db.Exec("DROP TABLE IF EXISTS test_issue_1849_decimal128"); err != nil {
 					return err
 				}
-				_, err := db.Exec("CREATE TABLE test_issue_1849_decimal128 (value Decimal(38, 0)) Engine MergeTree() ORDER BY tuple()")
+				_, err := db.Exec("CREATE TABLE test_issue_1849_decimal128 (value Decimal(38, 20)) Engine MergeTree() ORDER BY tuple()")
 				return err
 			})
 		})
@@ -64,10 +64,11 @@ func runDecimal128Overflow(t *testing.T, appendValue func(decimal.Decimal) error
 	t.Helper()
 	require.NoError(t, createTable())
 
-	max := decimal.NewFromBigInt(new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), 127), big.NewInt(1)), 0)
-	min := decimal.NewFromBigInt(new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 127)), 0)
-	aboveMax := decimal.NewFromBigInt(new(big.Int).Lsh(big.NewInt(1), 127), 0)
-	belowMin := decimal.NewFromBigInt(new(big.Int).Sub(min.Coefficient(), big.NewInt(1)), 0)
+	// 2^127 scaled by 10^20 is 1701411834604692317.31...
+	max := decimal.RequireFromString("1701411834604692317")
+	min := max.Neg()
+	aboveMax := decimal.RequireFromString("1701411834604692318")
+	belowMin := aboveMax.Neg()
 
 	assert.NoError(t, appendValue(max))
 	assert.NoError(t, appendValue(min))

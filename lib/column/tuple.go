@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/3commas-io/go-decimal"
 	"github.com/ClickHouse/ch-go/proto"
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 )
 
 type Tuple struct {

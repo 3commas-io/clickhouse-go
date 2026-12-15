@@ -4,7 +4,7 @@ import (
 	"math/big"
 	"testing"
 
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -35,24 +35,24 @@ func TestDecimal64OverflowReturnsError(t *testing.T) {
 
 func TestDecimal128OverflowReturnsError(t *testing.T) {
 	col := &Decimal{}
-	_, err := col.parse("Decimal(38, 0)")
+	_, err := col.parse("Decimal(38, 20)")
 	require.NoError(t, err)
 
-	// 2^127 exceeds Decimal128 signed range
-	big2_127 := new(big.Int).Lsh(big.NewInt(1), 127)
-	overflow := decimal.NewFromBigInt(big2_127, 0)
+	// max int128 is ~1.7014e38; scaled by 10^20 the max representable value is 1701411834604692317.31...
+	overflow, err := decimal.NewFromString("1701411834604692318")
+	require.NoError(t, err)
 	err = col.AppendRow(overflow)
 	assert.ErrorContains(t, err, "overflow")
 }
 
 func TestDecimal256OverflowReturnsError(t *testing.T) {
 	col := &Decimal{}
-	_, err := col.parse("Decimal(76, 0)")
+	_, err := col.parse("Decimal(76, 50)")
 	require.NoError(t, err)
 
-	// 2^255 exceeds Decimal256 signed range
-	big2_255 := new(big.Int).Lsh(big.NewInt(1), 255)
-	overflow := decimal.NewFromBigInt(big2_255, 0)
+	// max int256 is ~5.79e76; scaled by 10^50 the max representable value is ~5.79e26
+	overflow, err := decimal.NewFromString("1e27")
+	require.NoError(t, err)
 	err = col.AppendRow(overflow)
 	assert.ErrorContains(t, err, "overflow")
 }

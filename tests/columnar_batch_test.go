@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"github.com/stretchr/testify/require"
 
 	"github.com/stretchr/testify/assert"

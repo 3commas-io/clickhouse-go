@@ -13,7 +13,7 @@ import (
 	"net"
 	"github.com/google/uuid"
 	"github.com/paulmach/orb"
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"database/sql"
 	"database/sql/driver"
 	"github.com/ClickHouse/ch-go/proto"

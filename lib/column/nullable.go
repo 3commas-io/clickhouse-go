@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/3commas-io/go-decimal"
 	"github.com/ClickHouse/ch-go/proto"
 )
 
@@ -159,6 +160,20 @@ func (col *Nullable) Append(v any) ([]uint8, error) {
 }
 
 func (col *Nullable) AppendRow(v any) error {
+	// A decimal is a driver.Valuer: the path below would format it only to learn that it is not NULL.
+	switch d := v.(type) {
+	case decimal.Decimal:
+		col.nulls.Append(0)
+		return col.base.AppendRow(d)
+	case *decimal.Decimal:
+		if d == nil {
+			col.nulls.Append(1)
+		} else {
+			col.nulls.Append(0)
+		}
+		return col.base.AppendRow(d)
+	}
+
 	// Might receive double pointers like **String, because of how Nullable columns are read
 	// Unpack because we can't write double pointers
 	rv := reflect.ValueOf(v)

@@ -3,7 +3,7 @@ package clickhouse_api
 import (
 	"context"
 	"fmt"
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 )
 
 func ReadWriteDecimal() error {

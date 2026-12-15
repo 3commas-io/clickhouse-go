@@ -4,6 +4,22 @@ Golang SQL database client for [ClickHouse](https://clickhouse.com/).
 
 The client works with both ClickHouse Cloud and self-hosted ClickHouse. You can [start a free Cloud trial](https://console.clickhouse.cloud/signUp?utm_medium=referral&utm_source=github&utm_campaign=readme&utm_content=clickhouse-go) or [install ClickHouse](https://clickhouse.com/docs/get-started/setup/install) locally.
 
+## About this fork
+
+This is [ClickHouse/clickhouse-go](https://github.com/ClickHouse/clickhouse-go) with one difference: `Decimal` columns use [`github.com/3commas-io/go-decimal`](https://github.com/3commas-io/go-decimal) in place of `github.com/shopspring/decimal`. The driver converts a value directly between the column words and a 16-byte `decimal.Decimal`, without `math/big`, so to scan or append one does not allocate. Everything else follows upstream.
+
+The module path is the upstream one. To use the fork, add a `replace` directive to the `go.mod` of the main module:
+
+```
+replace github.com/ClickHouse/clickhouse-go/v2 => github.com/3commas-io/clickhouse-go/v2 <version>
+```
+
+What to know about `Decimal` columns:
+
+* Scan into `decimal.Decimal`, `*decimal.Decimal` or `decimal.NullDecimal` of `go-decimal`. A `shopspring` destination compiles, but `Scan` returns an error. `shopspring` values can still be inserted.
+* `go-decimal` always holds 36 significant digits. A longer value is rounded to 36 digits, on read and on insert. If its integer part does not fit, `Scan` and `Append` return an error.
+* `NaN` cannot be stored in a `Decimal` column, `Append` returns an error. Use a nil pointer or `decimal.NullDecimal` for `NULL`.
+
 ## Install
 
 ```sh

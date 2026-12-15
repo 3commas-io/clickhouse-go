@@ -10,7 +10,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	clickhouse_tests "github.com/ClickHouse/clickhouse-go/v2/tests"
 
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 	"github.com/stretchr/testify/assert"
 )
 

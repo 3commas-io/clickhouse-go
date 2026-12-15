@@ -3,7 +3,6 @@ package column
 import (
 	"database/sql"
 	"database/sql/driver"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"reflect"
@@ -12,7 +11,7 @@ import (
 
 	"github.com/ClickHouse/ch-go/proto"
 
-	"github.com/shopspring/decimal"
+	"github.com/3commas-io/go-decimal"
 )
 
 type Decimal struct {
@@ -77,52 +76,48 @@ func (col *Decimal) Rows() int {
 }
 
 func (col *Decimal) Row(i int, ptr bool) any {
-	value := col.row(i)
-	if ptr {
-		return value
+	value, err := col.row(i)
+	if err != nil {
+		value = decimal.NaN
 	}
-	return *value
+	if ptr {
+		return &value
+	}
+	return value
 }
 
-func (col *Decimal) row(i int) *decimal.Decimal {
-	var value decimal.Decimal
+func (col *Decimal) row(i int) (decimal.Decimal, error) {
 	switch vCol := col.col.(type) {
 	case *proto.ColDecimal32:
-		v := vCol.Row(i)
-		value = decimal.New(int64(v), int32(-col.scale))
+		v := int64(vCol.Row(i))
+		return decimal.NewFromInt128(uint64(v>>63), uint64(v), col.scale)
 	case *proto.ColDecimal64:
-		v := vCol.Row(i)
-		value = decimal.New(int64(v), int32(-col.scale))
+		v := int64(vCol.Row(i))
+		return decimal.NewFromInt128(uint64(v>>63), uint64(v), col.scale)
 	case *proto.ColDecimal128:
 		v := vCol.Row(i)
-		b := make([]byte, 16)
-		binary.LittleEndian.PutUint64(b[0:64/8], v.Low)
-		binary.LittleEndian.PutUint64(b[64/8:128/8], v.High)
-		bv := rawToBigInt(b, true)
-		value = decimal.NewFromBigInt(bv, int32(-col.scale))
+		return decimal.NewFromInt128(v.High, v.Low, col.scale)
 	case *proto.ColDecimal256:
 		v := vCol.Row(i)
-		b := make([]byte, 32)
-		binary.LittleEndian.PutUint64(b[0:64/8], v.Low.Low)
-		binary.LittleEndian.PutUint64(b[64/8:128/8], v.Low.High)
-		binary.LittleEndian.PutUint64(b[128/8:192/8], v.High.Low)
-		binary.LittleEndian.PutUint64(b[192/8:256/8], v.High.High)
-		bv := rawToBigInt(b, true)
-		value = decimal.NewFromBigInt(bv, int32(-col.scale))
+		return decimal.NewFromInt256(v.Low.Low, v.Low.High, v.High.Low, v.High.High, col.scale)
 	}
-	return &value
+	return decimal.Zero, nil
 }
 
 func (col *Decimal) ScanRow(dest any, row int) error {
+	value, err := col.row(row)
+	if err != nil {
+		return fmt.Errorf("could not read %s value: %w", col.chType, err)
+	}
 	switch d := dest.(type) {
 	case *decimal.Decimal:
-		*d = *col.row(row)
+		*d = value
 	case **decimal.Decimal:
 		*d = new(decimal.Decimal)
-		**d = *col.row(row)
+		**d = value
 	default:
 		if scan, ok := dest.(sql.Scanner); ok {
-			return scan.Scan(*col.row(row))
+			return scan.Scan(value)
 		}
 		return &ColumnConverterError{
 			Op:   "ScanRow",
@@ -258,46 +253,38 @@ func (col *Decimal) AppendRow(v any) error {
 }
 
 func (col *Decimal) append(v *decimal.Decimal) error {
+	if v.IsNaN() {
+		return fmt.Errorf("value NaN cannot be stored in %s", col.chType)
+	}
+	w, ok := v.Int256(col.scale)
 	switch vCol := col.col.(type) {
 	case *proto.ColDecimal32:
-		scaled := decimal.NewFromBigInt(v.Coefficient(), v.Exponent()+int32(col.scale))
-		bi := scaled.BigInt()
-		if err := bigIntFits(bi, 4, true); err != nil {
-			return fmt.Errorf("value %s overflows Decimal32 (%s): %w", v.String(), col.chType, err)
+		n := int64(int32(w[0]))
+		sign := uint64(n >> 63)
+		if !ok || w != [4]uint64{uint64(n), sign, sign, sign} {
+			return fmt.Errorf("value %s overflows Decimal32 (%s)", v.String(), col.chType)
 		}
-		vCol.Append(proto.Decimal32(uint32(bi.Int64())))
+		vCol.Append(proto.Decimal32(n))
 	case *proto.ColDecimal64:
-		scaled := decimal.NewFromBigInt(v.Coefficient(), v.Exponent()+int32(col.scale))
-		bi := scaled.BigInt()
-		if err := bigIntFits(bi, 8, true); err != nil {
-			return fmt.Errorf("value %s overflows Decimal64 (%s): %w", v.String(), col.chType, err)
+		n := int64(w[0])
+		sign := uint64(n >> 63)
+		if !ok || w != [4]uint64{w[0], sign, sign, sign} {
+			return fmt.Errorf("value %s overflows Decimal64 (%s)", v.String(), col.chType)
 		}
-		vCol.Append(proto.Decimal64(uint64(bi.Int64())))
+		vCol.Append(proto.Decimal64(n))
 	case *proto.ColDecimal128:
-		bi := decimal.NewFromBigInt(v.Coefficient(), v.Exponent()+int32(col.scale)).BigInt()
-		dest := make([]byte, 16)
-		if err := bigIntToRaw(dest, bi, true); err != nil {
-			return fmt.Errorf("value %s overflows Decimal128 (%s): %w", v.String(), col.chType, err)
+		sign := uint64(int64(w[1]) >> 63)
+		if !ok || w[2] != sign || w[3] != sign {
+			return fmt.Errorf("value %s overflows Decimal128 (%s)", v.String(), col.chType)
 		}
-		vCol.Append(proto.Decimal128{
-			Low:  binary.LittleEndian.Uint64(dest[0 : 64/8]),
-			High: binary.LittleEndian.Uint64(dest[64/8 : 128/8]),
-		})
+		vCol.Append(proto.Decimal128{Low: w[0], High: w[1]})
 	case *proto.ColDecimal256:
-		bi := decimal.NewFromBigInt(v.Coefficient(), v.Exponent()+int32(col.scale)).BigInt()
-		dest := make([]byte, 32)
-		if err := bigIntToRaw(dest, bi, true); err != nil {
-			return fmt.Errorf("value %s overflows Decimal256 (%s): %w", v.String(), col.chType, err)
+		if !ok {
+			return fmt.Errorf("value %s overflows Decimal256 (%s)", v.String(), col.chType)
 		}
 		vCol.Append(proto.Decimal256{
-			Low: proto.UInt128{
-				Low:  binary.LittleEndian.Uint64(dest[0 : 64/8]),
-				High: binary.LittleEndian.Uint64(dest[64/8 : 128/8]),
-			},
-			High: proto.UInt128{
-				Low:  binary.LittleEndian.Uint64(dest[128/8 : 192/8]),
-				High: binary.LittleEndian.Uint64(dest[192/8 : 256/8]),
-			},
+			Low:  proto.UInt128{Low: w[0], High: w[1]},
+			High: proto.UInt128{Low: w[2], High: w[3]},
 		})
 	}
 	return nil
